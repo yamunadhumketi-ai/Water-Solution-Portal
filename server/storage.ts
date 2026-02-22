@@ -1,38 +1,36 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { complaints, type InsertComplaint, type Complaint } from "@shared/schema";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getComplaints(): Promise<Complaint[]>;
+  getComplaint(id: number): Promise<Complaint | undefined>;
+  createComplaint(complaint: InsertComplaint): Promise<Complaint>;
+  updateComplaintStatus(id: number, status: string): Promise<Complaint>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getComplaints(): Promise<Complaint[]> {
+    return await db.select().from(complaints).orderBy(desc(complaints.createdAt));
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getComplaint(id: number): Promise<Complaint | undefined> {
+    const [complaint] = await db.select().from(complaints).where(eq(complaints.id, id));
+    return complaint;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async createComplaint(complaint: InsertComplaint): Promise<Complaint> {
+    const [newComplaint] = await db.insert(complaints).values(complaint).returning();
+    return newComplaint;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async updateComplaintStatus(id: number, status: string): Promise<Complaint> {
+    const [updated] = await db.update(complaints)
+      .set({ status })
+      .where(eq(complaints.id, id))
+      .returning();
+    return updated;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
